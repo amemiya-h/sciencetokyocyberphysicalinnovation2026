@@ -23,8 +23,10 @@ mosaic.top    = mosaic.top    + slow;
 mosaic.bottom = mosaic.bottom + slow;
 
 seen    = ~isnan(mosaic.top);
-used    = find(sum(seen, 2) > 3000);
-covered = find(sum(seen(used, :), 1) >= numel(used) / 2);
+minBins = max(400, round(15000 / cfg.camera.pixelSizeUm));
+used    = find(sum(seen, 2) > minBins);
+colSeen = sum(seen(used, :), 1);
+covered = find(colSeen >= 0.5 * max(colSeen));
 first   = covered(1) + floor((covered(end) - covered(1) + 1 - period) / 2);
 turn    = first : first + period - 1;
 

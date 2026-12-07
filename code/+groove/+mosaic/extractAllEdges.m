@@ -25,8 +25,8 @@ if ~(cfg.run.parallel && canReopen)
 end
 
 % Consecutive frames stay together: reading a video in order is much
-% faster than jumping around in it.
-chunkSize = 25;
+% faster than jumping around in it (especially for WMV3 / inter-frame AVI).
+chunkSize = max(25, ceil(numFrames / 32));
 starts = 1:chunkSize:numFrames;
 chunks = cell(1, numel(starts));
 reopen = source.reopen;

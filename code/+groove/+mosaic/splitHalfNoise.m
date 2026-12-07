@@ -18,13 +18,15 @@ function noise = splitHalfNoise(mosaic, period, cfg)
 
 bandHz = [30 100; 100 300; 300 1000; 1000 3000; 3000 6000; 6000 10000; 10000 15000; 15000 20000];
 sampleRate = period / (60 / cfg.record.rpm);
-segment = 4096;
+segment = min(4096, 2^floor(log2(max(256, floor(period / 4)))));
 taper   = 0.5 - 0.5 * cos(2*pi * (0:segment - 1) / (segment - 1));
 frequency = (0:segment/2) * sampleRate / segment;
 
 seen    = mosaic.weight > 0.3;
-used    = find(sum(seen, 2) > 3000);
-covered = find(sum(seen(used, :), 1) >= numel(used) / 2);
+minBins = max(400, round(15000 / cfg.camera.pixelSizeUm));
+used    = find(sum(seen, 2) > minBins);
+colSeen = sum(seen(used, :), 1);
+covered = find(colSeen >= 0.5 * max(colSeen));
 first   = covered(1) + floor((covered(end) - covered(1) + 1 - period) / 2);
 turn    = first : first + period - 1;
 

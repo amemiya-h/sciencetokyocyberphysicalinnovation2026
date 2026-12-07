@@ -55,9 +55,15 @@ numBins   = ceil(max(position)) + binOffset + margin;
 sumTop    = zeros(numTracks, numBins, 'single');
 sumBottom = zeros(numTracks, numBins, 'single');
 weight    = zeros(numTracks, numBins, 'single');
-halfTop    = zeros(2, numTracks, numBins, 'single');
-halfBottom = zeros(2, numTracks, numBins, 'single');
-halfWeight = zeros(2, numTracks, numBins, 'single');
+trackHalves = ~isempty(reference);
+if trackHalves
+    h1Top    = zeros(numTracks, numBins, 'single');
+    h1Bottom = zeros(numTracks, numBins, 'single');
+    h1Weight = zeros(numTracks, numBins, 'single');
+    h2Top    = zeros(numTracks, numBins, 'single');
+    h2Bottom = zeros(numTracks, numBins, 'single');
+    h2Weight = zeros(numTracks, numBins, 'single');
+end
 frameOffset = zeros(1, numFrames);
 viewSpread  = zeros(1, numFrames);
 
@@ -75,7 +81,11 @@ for k = 1:numFrames
         if isnan(rows(g))
             continue
         end
-        stretch = registration.scale(rows(g));
+        if isfield(registration, 'scaleAt')
+            stretch = registration.scaleAt(k, rows(g));
+        else
+            stretch = registration.scale(rows(g));
+        end
         bins = ceil(position(k) - half / stretch) : floor(position(k) + half / stretch);
         x    = centreColumn - (bins - position(k)) * stretch;   % image column of each bin
         away = x - centreColumn;
@@ -114,13 +124,23 @@ for k = 1:numFrames
         good = ~isnan(top) & ~isnan(bottom) & ~(known & abs((top + bottom) / 2 - there) > reject);
         bins = p.bins(good);
         w = single(p.taper(good));
+        wt = w .* single(top(good));
+        wb = w .* single(bottom(good));
         t = p.track;
-        sumTop(t, bins)    = sumTop(t, bins)    + w .* single(top(good));
-        sumBottom(t, bins) = sumBottom(t, bins) + w .* single(bottom(good));
+        sumTop(t, bins)    = sumTop(t, bins)    + wt;
+        sumBottom(t, bins) = sumBottom(t, bins) + wb;
         weight(t, bins)    = weight(t, bins)    + w;
-        halfTop(parity, t, bins)    = squeeze(halfTop(parity, t, bins)).'    + w .* single(top(good));
-        halfBottom(parity, t, bins) = squeeze(halfBottom(parity, t, bins)).' + w .* single(bottom(good));
-        halfWeight(parity, t, bins) = squeeze(halfWeight(parity, t, bins)).' + w;
+        if trackHalves
+            if parity == 1
+                h1Top(t, bins)    = h1Top(t, bins)    + wt;
+                h1Bottom(t, bins) = h1Bottom(t, bins) + wb;
+                h1Weight(t, bins) = h1Weight(t, bins) + w;
+            else
+                h2Top(t, bins)    = h2Top(t, bins)    + wt;
+                h2Bottom(t, bins) = h2Bottom(t, bins) + wb;
+                h2Weight(t, bins) = h2Weight(t, bins) + w;
+            end
+        end
     end
 end
 
@@ -130,9 +150,15 @@ mosaic.bottom = sumBottom ./ max(weight, 1e-6);
 mosaic.top(~seen)    = NaN;
 mosaic.bottom(~seen) = NaN;
 mosaic.weight     = weight;
-mosaic.halfTop    = halfTop;
-mosaic.halfBottom = halfBottom;
-mosaic.halfWeight = halfWeight;
+if trackHalves
+    mosaic.halfTop    = cat(1, reshape(h1Top, 1, numTracks, numBins),    reshape(h2Top, 1, numTracks, numBins));
+    mosaic.halfBottom = cat(1, reshape(h1Bottom, 1, numTracks, numBins), reshape(h2Bottom, 1, numTracks, numBins));
+    mosaic.halfWeight = cat(1, reshape(h1Weight, 1, numTracks, numBins), reshape(h2Weight, 1, numTracks, numBins));
+else
+    mosaic.halfTop    = [];
+    mosaic.halfBottom = [];
+    mosaic.halfWeight = [];
+end
 mosaic.firstId    = firstId;
 mosaic.binOffset  = binOffset;
 mosaic.frameOffset = frameOffset;
@@ -174,15 +200,22 @@ middle = round(width / 2);
 columns = middle - floor(half) : middle + floor(half);
 x = columns - (width + 1) / 2;
 frames = round(linspace(1, numel(allEdges), min(numel(allEdges), 100)));
-fits = zeros(numel(frames), 2);
+fits = nan(numel(frames), 2);
 for n = 1:numel(frames)
     e = allEdges{frames(n)};
+    if isempty(e.top), continue; end
     centre = (double(e.top(:, columns)) + double(e.bottom(:, columns))) / 2;
     centre = centre(~any(isnan(centre), 2), :);
+    if size(centre, 1) < 3, continue; end
     profile = median(centre - mean(centre, 2), 1);
     fit = polyfit(x, profile, 2);
     fits(n, :) = fit(1:2);
 end
-bend = median(fits(:, 1));
-tilt = median(fits(:, 2));
+ok = ~isnan(fits(:, 1));
+if any(ok)
+    bend = median(fits(ok, 1));
+    tilt = median(fits(ok, 2));
+else
+    bend = 0; tilt = 0;
+end
 end

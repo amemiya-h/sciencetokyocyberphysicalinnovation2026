@@ -41,6 +41,7 @@ For real scans copy `examples/process_real_side.m` and edit the marked lines.
 |---|---|---|
 | Stepper turntable, known frames per revolution | `groove.processRing` / `groove.processSide` | accurate `framesPerRev` |
 | Turned by hand, or motor not synchronised with the camera | `groove.processFreehand` | consecutive frames overlapping by half a frame or more |
+| Continuous inward spiral on a pivoting-arm rig (e.g. CPI-TT-005 `PLAY`) | `groove.processSpiral` | single whole-side video; orientation and virtual rings tracked automatically |
 
 `processFreehand` places the frames itself, by matching the groove wiggles
 they share, averages every view of each groove, and finds the revolution
@@ -102,6 +103,7 @@ should be a clean dark band with sharp edges.
       processRing.m          one video        -> unwound groove edges
       processSide.m          several videos   -> one continuous groove
       processFreehand.m      hand-turned video -> unwound groove edges
+      processSpiral.m        continuous pivoting-arm spiral video -> one continuous groove
       +io/                   video and image-folder readers, CSV writer
       +scan/                 frames -> groove edges at every sample
       +track/                follow grooves, unwind, join rings, position

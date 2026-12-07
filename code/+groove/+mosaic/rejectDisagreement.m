@@ -14,13 +14,15 @@ function [mosaic, rejectedFraction] = rejectDisagreement(mosaic, cfg)
 %   nearby (about 2000 samples either side).
 
 limit = cfg.mosaic.clickSigma;
+minBoth = max(200, round(5000 / cfg.camera.pixelSizeUm));
+winLen  = 2 * max(100, round(5000 / cfg.camera.pixelSizeUm)) + 1;
 numRejected = 0;
 numSeen = 0;
 for t = 1:size(mosaic.top, 1)
     weightA = squeeze(mosaic.halfWeight(1, t, :)).';
     weightB = squeeze(mosaic.halfWeight(2, t, :)).';
     both = weightA > 0.2 & weightB > 0.2;
-    if sum(both) < 1000
+    if sum(both) < minBoth
         continue
     end
     bad = false(size(both));
@@ -32,7 +34,7 @@ for t = 1:size(mosaic.top, 1)
         % The typical disagreement is judged locally: in loud passages the
         % two halves differ more (a small misalignment times a steep
         % groove), and that must not be mistaken for clicks.
-        window  = ones(1, 2001);
+        window  = ones(1, winLen);
         local   = 1.25 * conv(abs(difference), window, 'same') ./ max(conv(double(both), window, 'same'), 1);
         overall = 1.4826 * median(abs(difference(both)));
         typical = max(local, 0.5 * overall);

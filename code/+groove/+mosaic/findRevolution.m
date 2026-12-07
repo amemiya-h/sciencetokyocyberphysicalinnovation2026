@@ -19,10 +19,12 @@ function [period, stepSign, strength] = findRevolution(mosaic, cfg)
 [numTracks, numBins] = size(mosaic.top);
 centre = (mosaic.top + mosaic.bottom) / 2;
 seen   = ~isnan(centre);
-used   = find(sum(seen, 2) > 3000).';
+minBins = max(400, round(15000 / cfg.camera.pixelSizeUm));   % ~3000 at 4.96 um/px
+used   = find(sum(seen, 2) > minBins).';
 
 % The wiggle: centre line minus its running mean, zero where unseen.
-window = ones(1, 301);
+winHalf = max(30, round(750 / cfg.camera.pixelSizeUm));      % ~150 at 4.96 um/px
+window = ones(1, 2 * winHalf + 1);
 transformLength = 2^nextpow2(2 * numBins);
 spectrum = zeros(numTracks, transformLength);
 for t = used
@@ -44,7 +46,12 @@ end
 covered = find(any(seen(used, :), 1));
 span    = covered(end) - covered(1);
 longest  = span - round(cfg.mosaic.minOverlapUm / cfg.camera.pixelSizeUm);
-shortest = round(span / 2);
+if isfield(cfg, 'mosaic') && isfield(cfg.mosaic, 'periodRange') && numel(cfg.mosaic.periodRange) == 2
+    shortest = max(1, round(cfg.mosaic.periodRange(1)));
+    longest  = min(longest, round(cfg.mosaic.periodRange(2)));
+else
+    shortest = round(span / 2);
+end
 if longest <= shortest
     error('groove:mosaic:noOverlap', 'The scan is too short to contain a full revolution.');
 end
@@ -54,7 +61,11 @@ backward = total(transformLength - lags + 1);   % row t+1 repeats row t earlier
 
 [peakForward,  atForward]  = max(forward);
 [peakBackward, atBackward] = max(backward);
-if peakForward >= peakBackward
+lockSign = 0;
+if isfield(cfg, 'mosaic') && isfield(cfg.mosaic, 'lockStepSign') && ~isempty(cfg.mosaic.lockStepSign)
+    lockSign = sign(cfg.mosaic.lockStepSign);
+end
+if lockSign < 0 || (lockSign == 0 && peakForward >= peakBackward)
     period = lags(atForward);
     stepSign = -1;        % (t, b) = (t+1, b+period): going forward lands on the row above
     strength = peakForward / median(abs(forward));

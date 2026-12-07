@@ -28,6 +28,6 @@ wiggle = wiggle .* taper;
 
 prepared.rows     = edges.rows(:);
 prepared.width    = width;
-prepared.spectrum = fft(wiggle, 2^nextpow2(2 * width), 2);
-prepared.energy   = sum(wiggle.^2, 2);
+prepared.spectrum = single(fft(wiggle, 2^nextpow2(2 * width), 2));
+prepared.energy   = single(sum(wiggle.^2, 2));
 end

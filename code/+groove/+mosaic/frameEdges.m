@@ -20,15 +20,24 @@ maxWidth = cfg.detect.maxWidthUm / pixelUm;
 window   = max(8, round(cfg.detect.localWindowUm / pixelUm));
 
 % --- Threshold crossings in every column at once ---------------------------
+valid = ~isnan(frame);
 [threshold, contrast] = localThreshold(frame, window);
 level  = frame - threshold;
 % Where there is no real light/dark contrast (blank land, the label, the
 % disc rim) the threshold sits in the image noise and every flicker would
 % look like a groove. Such regions count as land.
-typical = median(contrast(:));
-isDark  = level < 0 & contrast >= cfg.detect.minContrast * typical;
-[fallRow, fallCol] = find(~isDark(1:end-1, :) &  isDark(2:end, :));
-[riseRow, riseCol] = find( isDark(1:end-1, :) & ~isDark(2:end, :));
+validContrast = contrast(valid & ~isnan(contrast));
+if isempty(validContrast)
+    edges.top = nan(0, width, 'single');
+    edges.bottom = nan(0, width, 'single');
+    edges.rows = zeros(0, 1);
+    return
+end
+typical = median(validContrast);
+isDark  = valid & (level < 0) & (contrast >= cfg.detect.minContrast * typical);
+bothValid = valid(1:end-1, :) & valid(2:end, :);
+[fallRow, fallCol] = find(bothValid & ~isDark(1:end-1, :) &  isDark(2:end, :));
+[riseRow, riseCol] = find(bothValid &  isDark(1:end-1, :) & ~isDark(2:end, :));
 fallAt = subPixel(level, fallRow, fallCol, height);
 riseAt = subPixel(level, riseRow, riseCol, height);
 
@@ -57,6 +66,12 @@ centreColumn = round(width / 2);
 % in a single column must not lose that groove for the whole frame.
 seedColumns = max(1, centreColumn - 10) : min(width, centreColumn + 10);
 inBand  = offset(seedColumns(1)) + 1 : offset(seedColumns(end) + 1);
+if numel(inBand) < 2
+    edges.top = nan(0, width, 'single');
+    edges.bottom = nan(0, width, 'single');
+    edges.rows = zeros(0, 1);
+    return
+end
 centres = sort((top(inBand) + bottom(inBand)) / 2);
 split   = 0.5 * median(bottom(inBand) - top(inBand));      % grooves are further apart than this
 starts  = [1; find(diff(centres) > split) + 1];
@@ -65,6 +80,12 @@ enough  = (stops - starts + 1) >= numel(seedColumns) / 2;  % seen in most of the
 starts  = starts(enough);
 stops   = stops(enough);
 numGrooves = numel(starts);
+if numGrooves < 2
+    edges.top = nan(0, width, 'single');
+    edges.bottom = nan(0, width, 'single');
+    edges.rows = zeros(0, 1);
+    return
+end
 seed = zeros(numGrooves, 1);
 for g = 1:numGrooves
     seed(g) = median(centres(starts(g):stops(g)));
@@ -118,8 +139,27 @@ end
 function full = betweenBlocks(perBlock, window, height)
 % One value per block of rows -> one value per row, linear in between and
 % held constant beyond the first and last block centre.
+% Columns containing NaN blocks (from rotated frame corners) fill from the
+% nearest valid blocks in that column so valid pixels keep a clean threshold.
 numBlocks = size(perBlock, 1);
 blockCentre = ((1:numBlocks) - 0.5) * window + 0.5;
+if any(isnan(perBlock(:)))
+    for c = find(any(isnan(perBlock), 1))
+        col = perBlock(:, c);
+        ok  = ~isnan(col);
+        if any(ok)
+            idx = find(ok);
+            if numel(idx) == 1
+                col(:) = col(idx);
+            else
+                col = interp1(idx, col(idx), (1:numBlocks).', 'linear', 'extrap');
+                col(1:idx(1))     = perBlock(idx(1), c);
+                col(idx(end):end) = perBlock(idx(end), c);
+            end
+            perBlock(:, c) = col;
+        end
+    end
+end
 full = interp1(blockCentre(:), perBlock, (1:height).', 'linear', 'extrap');
 head = 1:floor(blockCentre(1));
 tail = ceil(blockCentre(end)):height;

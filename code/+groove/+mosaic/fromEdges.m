@@ -1,19 +1,25 @@
-function [ring, report] = fromEdges(allEdges, cfg)
+function [ring, report] = fromEdges(allEdges, cfg, registration)
 %FROMEDGES  Frames' groove edges -> one continuous groove (no known angles).
 %
 %   [ring, report] = groove.mosaic.fromEdges(allEdges, cfg)
+%   [ring, report] = groove.mosaic.fromEdges(allEdges, cfg, registration)
 %
-%   allEdges  cell array from groove.mosaic.extractAllEdges
-%   cfg       must have cfg.frameHeight (image rows) set
+%   allEdges      cell array from groove.mosaic.extractAllEdges
+%   cfg           must have cfg.frameHeight (image rows) set
+%   registration  optional precomputed groove.mosaic.registerFrames result
 %
 %   ring      continuous groove, as from groove.track.unwindRing
 %   report    numbers that say how good the scan was, and report.timing:
 %             seconds spent in each stage
 
-fprintf('Registering %d frames\n', numel(allEdges));
-stage = tic;
-registration = groove.mosaic.registerFrames(allEdges, cfg);
-timing.registerSeconds = toc(stage);
+if nargin < 3 || isempty(registration)
+    fprintf('Registering %d frames\n', numel(allEdges));
+    stage = tic;
+    registration = groove.mosaic.registerFrames(allEdges, cfg);
+    timing.registerSeconds = toc(stage);
+else
+    timing.registerSeconds = 0;
+end
 
 fprintf('Building the mosaic\n');
 stage = tic;
@@ -39,6 +45,13 @@ report.viewsPerPoint   = median(mosaic.weight(mosaic.weight > 0.3));
 report.tiltAndBend     = mosaic.shape;
 report.revolutionBins  = period;
 report.revolutionStrength = strength;
+report.stepSign        = stepSign;
+if strcmpi(cfg.camera.spindleDirection, 'down')
+    forwardIsInward = stepSign > 0;
+else
+    forwardIsInward = stepSign < 0;
+end
+report.spunInPlaybackDirection = (forwardIsInward == cfg.record.playsInward);
 report.revolutionsFilmed  = (max(registration.position) - min(registration.position)) / period;
 report.centreRadiusMm  = period / (2*pi) * cfg.camera.pixelSizeUm * 1e-3;
 report.noise           = noise;

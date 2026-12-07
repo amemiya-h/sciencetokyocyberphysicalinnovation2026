@@ -30,19 +30,28 @@ candidates = (lagMin:0.5:lagMax).';
 
 % Grooves are matched by position. The frame may have slipped sideways by
 % a fraction of the pitch, and which neighbour is "the same groove" is then
-% settled by the fingerprints: try the nearest and one pitch either side.
+% settled by the fingerprints: try the nearest and neighbouring pitches.
+if numel(a.rows) < 2 || numel(b.rows) < 2
+    shift = struct('centre', 0, 'score', 0, 'grooveA', zeros(0, 1), ...
+        'grooveB', zeros(0, 1), 'lag', zeros(0, 1), 'weight', zeros(0, 1), 'radial', 0);
+    return
+end
 pitch = median(diff(a.rows));
 nearest  = nearestIndex(b.rows, a.rows);
 fraction = median(b.rows(nearest) - a.rows);
+maxRad = 1;
+if isfield(cfg, 'mosaic') && isfield(cfg.mosaic, 'maxRadialGrooves')
+    maxRad = cfg.mosaic.maxRadialGrooves;
+end
 
 best.score = -Inf;
-for wholeGrooves = [-1, 0, 1]
+for wholeGrooves = -maxRad:maxRad
     target  = a.rows + fraction + wholeGrooves * pitch;
     partner = nearestIndex(b.rows, target);
     matched = abs(b.rows(partner) - target) < pitch / 4;
     grooveA = find(matched);
     grooveB = partner(matched);
-    if numel(grooveA) < 10
+    if numel(grooveA) < min(10, floor(min(numel(a.rows), numel(b.rows)) / 2)) || numel(grooveA) < 3
         continue
     end
     correlation = crossCorrelate(a, b, grooveA, grooveB, lags);
@@ -52,6 +61,7 @@ for wholeGrooves = [-1, 0, 1]
     % candidate shift c means lag c * rowScale(g) for groove g. All
     % candidates and grooves at once, by linear interpolation.
     at    = candidates * rowScale(:).' - lags(1) + 1;       % numCandidates x numGrooves
+    at    = min(max(at, 1), numel(lags) - 1e-6);
     below = floor(at);
     part  = at - below;
     grooveIndex = repmat(1:numel(grooveA), numel(candidates), 1);
@@ -71,12 +81,21 @@ for wholeGrooves = [-1, 0, 1]
     end
 end
 
+if ~isfield(best, 'grooveA')
+    shift = struct('centre', 0, 'score', 0, 'grooveA', zeros(0, 1), ...
+        'grooveB', zeros(0, 1), 'lag', zeros(0, 1), 'weight', zeros(0, 1), 'radial', 0);
+    return
+end
+
 % Each groove's own peak near the common answer, to sub-pixel precision.
 numMatched = numel(best.grooveA);
 lag    = nan(numMatched, 1);
 weight = zeros(numMatched, 1);
 for g = 1:numMatched
     expected = round(best.centre * best.rowScale(g)) - lags(1) + 1;
+    if expected <= 4 || expected >= numel(lags) - 3
+        continue
+    end
     around   = best.correlation(g, expected - 4:expected + 4);
     [peak, at] = max(around);
     if at > 1 && at < 9
@@ -88,13 +107,13 @@ for g = 1:numMatched
     end
 end
 
-shift.centre  = best.centre;
-shift.score   = best.score;
+shift.centre  = double(best.centre);
+shift.score   = double(best.score);
 shift.grooveA = best.grooveA;
 shift.grooveB = best.grooveB;
-shift.lag     = lag;
-shift.weight  = weight;
-shift.radial  = best.radial;
+shift.lag     = double(lag);
+shift.weight  = double(weight);
+shift.radial  = double(best.radial);
 end
 
 

@@ -76,6 +76,23 @@ cfg.mosaic.shakeLengthUm   = 15000;  % frame slides slower than this length of
                                      % faster ones as shake
 cfg.mosaic.minOverlapUm    = 10000;  % groove length that must be seen twice,
                                      % one revolution apart, to close the turn
+cfg.mosaic.maxRadialGrooves = 1;     % radial groove-index search reach (+/-)
+                                     % between consecutive frames (set 2 for spiral)
+cfg.mosaic.spiralMode      = false;  % true: anchor mosaic bins to a fixed disc
+                                     % radius while the camera arm sweeps inward
+
+% --- Continuous spiral scan (groove.processSpiral) ------------------------
+% For bench-mounted pivoting-arm rigs (e.g. CPI-TT-005 PLAY mode) where the
+% whole side is filmed in one continuous inward spiral and groove angle rotates.
+cfg.spiral.minPitchUm   = 50;        % FFT search band for automatic groove angle
+cfg.spiral.maxPitchUm   = 250;       % detection (micrometres)
+cfg.spiral.sampleStride = 120;       % frames between orientation/speed samples (~120 samples on 15k frames)
+cfg.spiral.windowRevs   = 1.60;      % target revolutions per virtual ring window
+cfg.spiral.stepRevs     = 0.75;      % revolutions advanced between windows (~15-30 turn overlap)
+cfg.spiral.startRadiusMm = 146;      % approximate starting outer radius (for initial windowing)
+cfg.spiral.endRadiusMm   = 58;       % approximate ending inner radius (for initial windowing)
+cfg.spiral.outSize      = [];        % [radialH, tangW] after derotation; [] = auto
+cfg.spiral.frameRange   = [];        % [first, last] frames to process; [] = auto
 
 % --- Audio ----------------------------------------------------------------
 cfg.audio.sampleRate = 96000;        % output sample rate, Hz. This also sets
