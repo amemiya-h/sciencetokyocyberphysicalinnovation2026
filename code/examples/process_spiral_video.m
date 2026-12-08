@@ -56,5 +56,8 @@ audio = groove.audio.resampleTo(audio, side.sampleRate, 48000);
 audio = max(-1, min(1, audio));
 audiowrite(fullfile(runFolder, 'audio.wav'), audio, 48000, 'BitsPerSample', 16);
 audiowrite(fullfile(runFolder, 'audio.mp3'), audio, 48000);
+% Also write a physics-cleaned listening version (per-ring Wiener + burst/click ducking)
+audioClean = groove.audio.cleanDemoAudio(side, report, cfg);
+audiowrite(fullfile(runFolder, 'audio_cleaned.mp3'), audioClean, 48000);
 save(fullfile(runFolder, 'result.mat'), 'side', 'report', '-v7.3');
-fprintf('Wrote %s and %s\n', fullfile(runFolder, 'audio.wav'), fullfile(runFolder, 'audio.mp3'));
+fprintf('Wrote audio.wav, audio.mp3, and audio_cleaned.mp3 in %s\n', runFolder);
